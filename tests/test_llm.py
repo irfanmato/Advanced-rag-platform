@@ -1,13 +1,14 @@
+import os
+import pytest
 
 from app.services.llm_service import get_llm
 
-
+@pytest.mark.skipif(
+    os.getenv("RUN_LLM_INTEGRATION_TESTS") != "true",
+    reason="Skipping real OpenRouter API test in CI",
+)
 def test_openrouter_llm_connection():
     llm = get_llm()
+    response = llm.invoke("Say Hello Brother!")
 
-    response = llm.invoke(
-        "Reply with greeting: Hello Brother ! Chusega kya ?"
-    )
-
-    assert response.content
-    print("LLM Response:", response.content)
+    assert response.content.strip() != ""
