@@ -1,3 +1,4 @@
+
 name: Advanced RAG CI/CD
 
 on:
@@ -35,6 +36,18 @@ jobs:
           APP_ENV: "development"
           DEBUG: "false"
           DATABASE_URL: "sqlite+aiosqlite:///./ci_test.db"
+
+          # OpenRouter test configuration
+          OPENROUTER_API_KEY: "test-key"
+          OPENROUTER_BASE_URL: "https://openrouter.ai/api/v1"
+          LLM_MODEL: "openai/gpt-4o-mini"
+          CRITIC_MODEL: "openai/gpt-4o"
+
+          # LangSmith test configuration
+          LANGSMITH_TRACING: "false"
+          LANGSMITH_API_KEY: "test-key"
+          LANGSMITH_ENDPOINT: "https://aws.api.smith.langchain.com"
+
         run: python -m pytest -v
 
   docker:
@@ -60,4 +73,3 @@ jobs:
           context: .
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/advanced-rag-platform:latest
-
