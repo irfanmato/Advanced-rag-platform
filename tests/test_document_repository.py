@@ -33,14 +33,20 @@ async def test_create_document():
         document = await repository.create(
             filename="test.pdf",
             content_hash="abc123",
+            total_pages=5,
+            file_size=102400,
         )
 
         assert document.filename == "test.pdf"
         assert document.content_hash == "abc123"
+        assert document.total_pages == 5
+        assert document.file_size == 102400
         assert document.status == "pending"
         assert document.id is not None
 
     await engine.dispose()
+
+
 @pytest.mark.asyncio
 async def test_get_document_by_id():
 
@@ -57,11 +63,14 @@ async def test_get_document_by_id():
     )
 
     async with TestSession() as db:
+
         repository = DocumentRepository(db)
 
         created = await repository.create(
             filename="company.pdf",
             content_hash="hash001",
+            total_pages=3,
+            file_size=50000,
         )
 
         document = await repository.get_by_id(created.id)
@@ -89,17 +98,29 @@ async def test_get_all_documents():
     )
 
     async with TestSession() as db:
+
         repository = DocumentRepository(db)
 
-        await repository.create("first.pdf", "hash001")
-        await repository.create("second.pdf", "hash002")
+        await repository.create(
+            filename="first.pdf",
+            content_hash="hash001",
+            total_pages=2,
+            file_size=30000,
+        )
+
+        await repository.create(
+            filename="second.pdf",
+            content_hash="hash002",
+            total_pages=4,
+            file_size=60000,
+        )
 
         documents = await repository.get_all()
 
         assert len(documents) == 2
+        assert {document.filename for document in documents} == {
+            "first.pdf",
+            "second.pdf",
+        }
 
     await engine.dispose()
-
-
-
-

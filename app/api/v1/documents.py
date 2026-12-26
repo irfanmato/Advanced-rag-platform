@@ -1,13 +1,21 @@
-
 from uuid import UUID
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.db.session import get_db
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import DocumentCreate, DocumentResponse
+from pathlib import Path
+from fastapi import UploadFile, File
+import shutil
+from app.services.pdf_processor import (
+    validate_pdf,
+    extract_pdf_text,
+    extract_pdf_metadata,
+)
+from uuid import uuid4
+
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -27,6 +35,8 @@ async def create_document(
         return await repository.create(
             filename=payload.filename,
             content_hash=payload.content_hash,
+            total_pages=0,
+            file_size=0,
         )
     except IntegrityError as exc:
         await db.rollback()
@@ -61,3 +71,107 @@ async def get_document(
         )
 
     return document
+
+UPLOAD_DIR = Path("uploads")
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+@router.post("/upload", status_code=status.HTTP_201_CREATED)
+async def upload_document(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    # Step 1: Validate file extension
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF files are allowed",
+        )
+
+    # Step 2: Validate file size
+    file_size = 0
+
+    while chunk := await file.read(1024 * 1024):
+        file_size += len(chunk)
+
+        if file_size > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="File size exceeds 10 MB limit",
+            )
+
+    await file.seek(0)
+
+    # Step 3: Create upload directory
+    UPLOAD_DIR.mkdir(exist_ok=True)
+
+    # Step 4: Save uploaded PDF
+    file_path = UPLOAD_DIR / f"{uuid4().hex}_{Path(file.filename).name}"
+
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    # Step 5: Validate PDF content
+    try:
+        validate_pdf(str(file_path))
+
+    except (ValueError, FileNotFoundError):
+        file_path.unlink(missing_ok=True)
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid or corrupted PDF file",
+        )
+
+    # Generate SHA-256 hash
+    # Step 6: Extract PDF metadata
+    metadata = extract_pdf_metadata(str(file_path))
+
+    # Get SHA-256 hash from metadata
+    content_hash = metadata["content_hash"]
+
+    # Initialize repository
+    repository = DocumentRepository(db)
+
+    # Check duplicate document
+    existing_document = await repository.get_by_hash(content_hash)
+
+    if existing_document:
+        file_path.unlink(missing_ok=True)
+
+        raise HTTPException(
+            status_code=409,
+            detail="This document has already been uploaded",
+        )
+    try:
+        documents = extract_pdf_text(str(file_path))
+
+        extracted_text = "\n".join(
+            document.page_content
+            for document in documents
+        )
+
+    except Exception:
+        file_path.unlink(missing_ok=True)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to extract text from PDF",
+        )
+    # Save document in database
+    document = await repository.create(
+        filename=file.filename,
+        content_hash=content_hash,
+        total_pages=metadata["total_pages"],
+        file_size=metadata["file_size"],
+    )
+
+    # Step 7: Return response
+    return {
+        "document_id": str(document.id),
+        "filename": file.filename,
+        "total_pages": metadata["total_pages"],
+        "file_size": metadata["file_size"],
+        "content_hash": metadata["content_hash"],
+        "extracted_text": extracted_text,
+        "message": "PDF uploaded and processed successfully",
+    }

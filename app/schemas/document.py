@@ -13,6 +13,8 @@ class DocumentResponse(BaseModel):
     id: UUID
     filename: str
     content_hash: str
+    total_pages: int
+    file_size: int
     status: str
     created_at: datetime
 

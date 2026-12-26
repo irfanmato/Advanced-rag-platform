@@ -14,11 +14,15 @@ class DocumentRepository:
         self,
         filename: str,
         content_hash: str,
+        total_pages: int,
+        file_size: int,
     ) -> Document:
 
         document = Document(
             filename=filename,
             content_hash=content_hash,
+            total_pages=total_pages,
+            file_size=file_size,
             status="pending",
         )
 
@@ -47,3 +51,11 @@ class DocumentRepository:
         )
 
         return list(result.scalars().all())
+
+    async def get_by_hash(self, content_hash: str) -> Document | None:
+        result = await self.db.execute(
+            select(Document).where(
+                Document.content_hash == content_hash
+            )
+        )
+        return result.scalar_one_or_none()
