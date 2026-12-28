@@ -14,6 +14,7 @@ from app.services.pdf_processor import (
     extract_pdf_metadata,
 )
 from app.services.chunking_service import split_documents
+from app.repositories.chunk_repository import ChunkRepository
 from uuid import uuid4
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -163,13 +164,34 @@ async def upload_document(
             status_code=500,
             detail="Failed to extract or chunk PDF text",
         )
-    # Save document in database
+    # Save document without committing
     document = await repository.create(
         filename=file.filename,
         content_hash=content_hash,
         total_pages=metadata["total_pages"],
         file_size=metadata["file_size"],
+        commit=False,
     )
+
+    try:
+        chunk_repository = ChunkRepository(db)
+
+        await chunk_repository.create_many(
+            document_id=document.id,
+            chunks=chunks,
+        )
+
+        await db.commit()
+        await db.refresh(document)
+
+    except Exception:
+        await db.rollback()
+        file_path.unlink(missing_ok=True)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save document chunks",
+        )
 
     # Step 7: Return response
     return {

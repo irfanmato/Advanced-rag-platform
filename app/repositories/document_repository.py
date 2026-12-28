@@ -9,13 +9,13 @@ class DocumentRepository:
 
     def __init__(self, db: AsyncSession):
         self.db = db
-
     async def create(
         self,
         filename: str,
         content_hash: str,
         total_pages: int,
         file_size: int,
+        commit: bool = True,
     ) -> Document:
 
         document = Document(
@@ -28,8 +28,11 @@ class DocumentRepository:
 
         self.db.add(document)
 
-        await self.db.commit()
-        await self.db.refresh(document)
+        if commit:
+            await self.db.commit()
+            await self.db.refresh(document)
+        else:
+            await self.db.flush()
 
         return document
 
