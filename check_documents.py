@@ -1,5 +1,6 @@
 import asyncio
-from sqlalchemy import select, func
+
+from sqlalchemy import func, select
 
 from app.db.session import AsyncSessionLocal
 from app.models.document import Document

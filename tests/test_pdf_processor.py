@@ -1,9 +1,10 @@
 from app.services.pdf_processor import (
-    extract_pdf_text,
-    validate_pdf,
-    generate_file_hash,
     extract_pdf_metadata,
+    extract_pdf_text,
+    generate_file_hash,
+    validate_pdf,
 )
+
 
 def test_extract_pdf_text():
     documents = extract_pdf_text("tests/Magic_Mato_Offer_Letter_irfan_AI.pdf")

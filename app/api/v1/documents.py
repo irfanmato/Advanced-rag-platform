@@ -1,25 +1,29 @@
-from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.exc import IntegrityError
+
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import aiofiles
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.session import get_db
+from app.repositories.chunk_repository import ChunkRepository
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import DocumentCreate, DocumentResponse
-from pathlib import Path
-from fastapi import UploadFile, File
-import shutil
-from app.services.pdf_processor import (
-    validate_pdf,
-    extract_pdf_text,
-    extract_pdf_metadata,
-)
 from app.services.chunking_service import split_documents
-from app.repositories.chunk_repository import ChunkRepository
-from uuid import uuid4
+from app.services.pdf_processor import (
+    extract_pdf_metadata,
+    extract_pdf_text,
+    validate_pdf,
+)
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
+
+UPLOAD_DIR = Path("uploads")
+UPLOAD_DIR.mkdir(exist_ok=True)
 
 
 @router.post(
@@ -42,7 +46,6 @@ async def create_document(
         )
     except IntegrityError as exc:
         await db.rollback()
-        print("DATABASE INTEGRITY ERROR:", repr(exc.orig))
 
         raise HTTPException(
             status_code=409,
@@ -74,8 +77,6 @@ async def get_document(
 
     return document
 
-UPLOAD_DIR = Path("uploads")
-UPLOAD_DIR.mkdir(exist_ok=True)
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def upload_document(
@@ -103,16 +104,25 @@ async def upload_document(
 
     await file.seek(0)
 
-    # Step 3: Create upload directory
-    UPLOAD_DIR.mkdir(exist_ok=True)
+    # Step 3: Save PDF asynchronously
+    file_path = UPLOAD_DIR / (
+        f"{uuid4().hex}_{Path(file.filename).name}"
+    )
 
-    # Step 4: Save uploaded PDF
-    file_path = UPLOAD_DIR / f"{uuid4().hex}_{Path(file.filename).name}"
+    try:
+        async with aiofiles.open(file_path, "wb") as buffer:
+            while content := await file.read(1024 * 1024):
+                await buffer.write(content)
 
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    except OSError as exc:
+        file_path.unlink(missing_ok=True)
 
-    # Step 5: Validate PDF content
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save uploaded PDF",
+        ) from exc
+
+    # Step 4: Validate PDF
     try:
         validate_pdf(str(file_path))
 
@@ -124,17 +134,13 @@ async def upload_document(
             detail="Invalid or corrupted PDF file",
         )
 
-    # Generate SHA-256 hash
-    # Step 6: Extract PDF metadata
+    # Step 5: Extract metadata
     metadata = extract_pdf_metadata(str(file_path))
-
-    # Get SHA-256 hash from metadata
     content_hash = metadata["content_hash"]
 
-    # Initialize repository
     repository = DocumentRepository(db)
 
-    # Check duplicate document
+    # Step 6: Check duplicate document
     existing_document = await repository.get_by_hash(content_hash)
 
     if existing_document:
@@ -144,36 +150,36 @@ async def upload_document(
             status_code=409,
             detail="This document has already been uploaded",
         )
-    try:
-        # Step 1: Extract PDF pages
-        documents = extract_pdf_text(str(file_path))
 
-        # Step 2: Split documents into chunks
+    # Step 7: Extract and chunk PDF
+    try:
+        documents = extract_pdf_text(str(file_path))
         chunks = split_documents(documents)
 
-        # Step 3: Combine extracted text
         extracted_text = "\n".join(
             document.page_content
             for document in documents
         )
 
-    except Exception:
+    except Exception as exc:
+        # Cleanup is required for any PDF parsing or chunking failure.
         file_path.unlink(missing_ok=True)
 
         raise HTTPException(
             status_code=500,
             detail="Failed to extract or chunk PDF text",
-        )
-    # Save document without committing
-    document = await repository.create(
-        filename=file.filename,
-        content_hash=content_hash,
-        total_pages=metadata["total_pages"],
-        file_size=metadata["file_size"],
-        commit=False,
-    )
+        ) from exc
 
+    # Step 8: Save document and chunks in one transaction
     try:
+        document = await repository.create(
+            filename=file.filename,
+            content_hash=content_hash,
+            total_pages=metadata["total_pages"],
+            file_size=metadata["file_size"],
+            commit=False,
+        )
+
         chunk_repository = ChunkRepository(db)
 
         await chunk_repository.create_many(
@@ -184,16 +190,16 @@ async def upload_document(
         await db.commit()
         await db.refresh(document)
 
-    except Exception:
+    except SQLAlchemyError as exc:
         await db.rollback()
         file_path.unlink(missing_ok=True)
 
         raise HTTPException(
             status_code=500,
             detail="Failed to save document chunks",
-        )
+        ) from exc
 
-    # Step 7: Return response
+    # Step 9: Return response
     return {
         "document_id": str(document.id),
         "filename": file.filename,

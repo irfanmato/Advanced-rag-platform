@@ -1,8 +1,8 @@
 
 from fastapi import FastAPI
 
-from app.api.v1.health import router as health_router
 from app.api.v1.documents import router as documents_router
+from app.api.v1.health import router as health_router
 
 app = FastAPI(
     title="Enterprise Knowledge Intelligence Platform",

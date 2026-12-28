@@ -2,14 +2,14 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    DateTime,
-    String,
-    Uuid,
-    Integer,
-    BigInteger,
-    Text,
     JSON,
+    BigInteger,
+    DateTime,
     ForeignKey,
+    Integer,
+    String,
+    Text,
+    Uuid,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column

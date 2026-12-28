@@ -1,6 +1,8 @@
 
 from langchain_openrouter import ChatOpenRouter
+
 from app.core.config import settings
+
 
 def get_llm() -> ChatOpenRouter:
     return ChatOpenRouter(

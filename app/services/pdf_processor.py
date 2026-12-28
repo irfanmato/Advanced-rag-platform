@@ -1,7 +1,9 @@
-from langchain_community.document_loaders import PyPDFLoader
 import hashlib
 from pathlib import Path
+
+from langchain_community.document_loaders import PyPDFLoader
 from pypdf import PdfReader
+
 
 def extract_pdf_text(file_path: str):
     loader = PyPDFLoader(file_path)
@@ -42,7 +44,6 @@ def generate_file_hash(file_path: str) -> str:
     return sha256.hexdigest()
 
 
-from pathlib import Path
 
 
 def extract_pdf_metadata(file_path: str) -> dict:

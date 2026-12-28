@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.document import Document
 
+
 class DocumentRepository:
 
     def __init__(self, db: AsyncSession):

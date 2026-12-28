@@ -5,7 +5,6 @@ import pytest
 
 from app.api.v1 import documents as documents_api
 
-
 SAMPLE_PDF = (
     Path(__file__).parent
     / "Magic_Mato_Offer_Letter_irfan_AI.pdf"
