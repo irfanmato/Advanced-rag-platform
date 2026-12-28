@@ -13,6 +13,7 @@ from app.services.pdf_processor import (
     extract_pdf_text,
     extract_pdf_metadata,
 )
+from app.services.chunking_service import split_documents
 from uuid import uuid4
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -143,8 +144,13 @@ async def upload_document(
             detail="This document has already been uploaded",
         )
     try:
+        # Step 1: Extract PDF pages
         documents = extract_pdf_text(str(file_path))
 
+        # Step 2: Split documents into chunks
+        chunks = split_documents(documents)
+
+        # Step 3: Combine extracted text
         extracted_text = "\n".join(
             document.page_content
             for document in documents
@@ -155,7 +161,7 @@ async def upload_document(
 
         raise HTTPException(
             status_code=500,
-            detail="Failed to extract text from PDF",
+            detail="Failed to extract or chunk PDF text",
         )
     # Save document in database
     document = await repository.create(
@@ -174,4 +180,6 @@ async def upload_document(
         "content_hash": metadata["content_hash"],
         "extracted_text": extracted_text,
         "message": "PDF uploaded and processed successfully",
+        "total_chunks": len(chunks),
+        "chunk_preview": chunks[0].page_content[:300] if chunks else "",
     }
