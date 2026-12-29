@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     LLM_MODEL: str
     CRITIC_MODEL: str
 
+    # Gemini Embedding configuration
+    GOOGLE_API_KEY: str
+    GOOGLE_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    GOOGLE_EMBEDDING_DIMENSIONS: int = 384
+
     # LangSmith configuration
     LANGSMITH_TRACING: bool = True
     LANGSMITH_API_KEY: str
