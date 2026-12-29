@@ -11,11 +11,16 @@ class ChunkRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    
     async def create_many(
         self,
         document_id: UUID,
         chunks: list,
+        embeddings: list[list[float]] | None = None,
     ) -> list[DocumentChunk]:
+
+        if embeddings is not None and len(embeddings) != len(chunks):
+            raise ValueError("Embedding count must match chunk count")
 
         db_chunks = []
 
@@ -25,14 +30,13 @@ class ChunkRepository:
                 chunk_index=index,
                 content=chunk.page_content,
                 chunk_metadata=chunk.metadata,
+                embedding=embeddings[index] if embeddings is not None else None,
             )
 
             db_chunks.append(db_chunk)
 
         self.db.add_all(db_chunks)
-
         await self.db.flush()
-
         return db_chunks
 
     async def get_by_document_id(

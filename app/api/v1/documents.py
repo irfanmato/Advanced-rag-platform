@@ -12,6 +12,7 @@ from app.repositories.chunk_repository import ChunkRepository
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import DocumentCreate, DocumentResponse
 from app.services.chunking_service import split_documents
+from app.services.embedding_service import generate_embeddings
 from app.services.pdf_processor import (
     extract_pdf_metadata,
     extract_pdf_text,
@@ -155,6 +156,16 @@ async def upload_document(
     try:
         documents = extract_pdf_text(str(file_path))
         chunks = split_documents(documents)
+        # Step 7.1: Generate embeddings for all chunks
+        chunk_texts = [
+            chunk.page_content
+            for chunk in chunks
+        ]
+
+        embeddings = generate_embeddings(chunk_texts)
+
+        if len(embeddings) != len(chunks):
+            raise ValueError("Embedding count does not match chunk count")
 
         extracted_text = "\n".join(
             document.page_content
@@ -185,6 +196,7 @@ async def upload_document(
         await chunk_repository.create_many(
             document_id=document.id,
             chunks=chunks,
+            embeddings=embeddings,
         )
 
         await db.commit()
