@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -99,4 +100,8 @@ class DocumentChunk(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+    )
+    embedding = mapped_column(
+    Vector(384).with_variant(JSON, "sqlite"),
+    nullable=True,
     )

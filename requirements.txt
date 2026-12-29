@@ -21,3 +21,4 @@ ruff
 langchain-huggingface
 sentence-transformers
 scikit-learn
+pgvector
